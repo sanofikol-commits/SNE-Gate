@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SNE Gate - Attendance & Payslips</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; }
+    body { margin: 0; background: #f4f6f9; color: #1f2937; }
+    header { background: #0f172a; color: #fff; padding: 16px 20px; }
+    .container { max-width: 900px; margin: 20px auto; padding: 0 16px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn { padding: 10px 16px; border: 0; border-radius: 8px; cursor: pointer; background: #e2e8f0; font-weight: 600; }
+    .tab-btn.active { background: #2563eb; color: #fff; }
+    .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    input, select, button { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 14px; }
+    button.primary { background: #2563eb; color: #fff; border: 0; font-weight: 600; cursor: pointer; margin-top: 12px; }
+    button.secondary { background: #0f172a; color: #fff; border: 0; font-weight: 600; cursor: pointer; }
+    button.danger { background: #dc2626; color: #fff; border: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+    video, canvas, img.preview { width: 100%; max-width: 340px; border-radius: 10px; border: 1px solid #cbd5e1; display: block; margin-top: 10px; }
+    .status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #eff6ff; color: #1d4ed8; font-size: 14px; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px; text-align: left; }
+    th { background: #f8fafc; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>SNE Gate</h2>
+    <div>Attendance &amp; Payslip Portal</div>
+  </header>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('attendance', this)">Attendance</button>
+      <button class="tab-btn" onclick="switchTab('payslips', this)">My Payslips</button>
+      <button class="tab-btn" onclick="switchTab('admin', this)">Admin Panel</button>
+    </div>
+
+    <!-- Attendance Tab -->
+    <section id="tab-attendance" class="card">
+      <h3>Mark Attendance</h3>
+      <form id="attendanceForm">
+        <div class="grid">
+          <div>
+            <label for="empId">Employee ID</label>
+            <input id="empId" name="empId" required placeholder="e.g. SNE001" />
+          </div>
+          <div>
+            <label for="empName">Employee Name</label>
+            <input id="empName" name="empName" required placeholder="Full Name" />
+          </div>
+          <div>
+            <label for="punchType">Punch Type</label>
+            <select id="punchType" name="punchType">
+              <option value="IN">Punch In</option>
+              <option value="OUT">Punch Out</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="margin-top: 14px;">
+          <label>Selfie Capture</label>
+          <div class="grid">
+            <button type="button" class="secondary" onclick="startCamera()">Start Camera</button>
+            <button type="button" class="secondary" onclick="captureSelfie()">Capture Selfie</button>
+          </div>
+          <video id="video" autoplay playsinline class="hidden"></video>
+          <canvas id="canvas" class="hidden"></canvas>
+          <img id="selfiePreview" class="preview hidden" alt="Selfie Preview" />
+        </div>
+
+        <button type="submit" class="primary">Submit Attendance</button>
+      </form>
+      <div id="attendanceStatus" class="status">Ready.</div>
+    </section>
+
+    <!-- Employee Payslips Tab -->
+    <section id="tab-payslips" class="card hidden">
+      <h3>Download Payslips</h3>
+      <div class="grid">
+        <div>
+          <label for="lookupEmpId">Employee ID</label>
+          <input id="lookupEmpId" placeholder="e.g. SNE001" />
+        </div>
+        <div style="display:flex; align-items:flex-end;">
+          <button type="button" class="primary" style="margin-top:0;" onclick="loadEmployeePayslips()">Fetch Payslips</button>
+        </div>
+      </div>
+      <div id="payslipStatus" class="status">Enter Employee ID to view payslips.</div>
+      <div id="payslipList"></div>
+    </section>
+
+    <!-- Admin Panel Tab -->
+    <section id="tab-admin" class="card hidden">
+      <h3>Admin Panel</h3>
+      <div class="grid">
+        <div>
+          <label for="adminPin">Admin PIN</label>
+          <input id="adminPin" type="password" placeholder="Enter ADMIN_PIN" />
+        </div>
+        <div style="display:flex; align-items:flex-end; gap:8px;">
+          <button type="button" class="secondary" onclick="loadAdminAttendance()">Load Attendance Logs</button>
+        </div>
+      </div>
+
+      <hr style="margin: 20px 0; border: 0; border-top: 1px solid #e2e8f0;" />
+
+      <h4>Upload Payslip</h4>
+      <form id="payslipUploadForm">
+        <div class="grid">
+          <div>
+            <label for="psEmpId">Employee ID</label>
+            <input id="psEmpId" required placeholder="e.g. SNE001" />
+          </div>
+          <div>
+            <label for="psMonth">Month / Period</label>
+            <input id="psMonth" required placeholder="e.g. 2026-12" />
+          </div>
+          <div>
+            <label for="psFile">Payslip File (PDF/Image)</label>
+            <input id="psFile" type="file" accept=".pdf,image/*" required />
+          </div>
+        </div>
+        <button type="submit" class="primary">Upload Payslip</button>
+      </form>
+
+      <div id="adminStatus" class="status">Enter Admin PIN to manage logs and payslips.</div>
+      <div id="adminLogs"></div>
+    </section>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbxiwf0QSDzZ2TPU8G98VCEjsiy_Q4cLzLz-7u1Tyoyz96tEreuS_kjotFAVwE4Id_cosg/exec";
+
+    let cameraStream = null;
+    let selfieBase64 = "";
+
+    function switchTab(tabName, btn) {
+      document.querySelectorAll("section.card").forEach(el => el.classList.add("hidden"));
+      document.getElementById("tab-" + tabName).classList.remove("hidden");
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    async function startCamera() {
+      const video = document.getElementById("video");
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        video.srcObject = cameraStream;
+        video.classList.remove("hidden");
+        setStatus("attendanceStatus", "Camera started.");
+      } catch (err) {
+        setStatus("attendanceStatus", "Camera error: " + err.message);
+      }
+    }
+
+    function captureSelfie() {
+      const video = document.getElementById("video");
+      const canvas = document.getElementById("canvas");
+      const preview = document.getElementById("selfiePreview");
+      if (!cameraStream) {
+        setStatus("attendanceStatus", "Please start the camera first.");
+        return;
+      }
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      selfieBase64 = canvas.toDataURL("image/jpeg", 0.75);
+      preview.src = selfieBase64;
+      preview.classList.remove("hidden");
+      setStatus("attendanceStatus", "Selfie captured.");
+    }
+
+    async function getLocation() {
+      return new Promise((resolve) => {
+        if (!navigator.geolocation) return resolve({ lat: "", lng: "" });
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+          () => resolve({ lat: "", lng: "" }),
+          { timeout: 8000 }
+        );
+      });
+    }
+
+    async function postApi(payload) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      return res.json();
+    }
+
+    document.getElementById("attendanceForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      setStatus("attendanceStatus", "Submitting attendance...");
+      const loc = await getLocation();
+      const payload = {
+        action: "attendance",
+        empId: document.getElementById("empId").value.trim(),
+        empName: document.getElementById("empName").value.trim(),
+        punchType: document.getElementById("punchType").value,
+        latitude: loc.lat,
+        longitude: loc.lng,
+        selfieBase64: selfieBase64,
+        timestamp: new Date().toISOString()
+      };
+      try {
+        const data = await postApi(payload);
+        setStatus("attendanceStatus", data.message || JSON.stringify(data));
+      } catch (err) {
+        setStatus("attendanceStatus", "Error: " + err.message);
+      }
+    });
+
+    async function loadEmployeePayslips() {
+      const empId = document.getElementById("lookupEmpId").value.trim();
+      if (!empId) return setStatus("payslipStatus", "Please enter Employee ID.");
+      setStatus("payslipStatus", "Loading payslips...");
+      try {
+        const url = ${API_URL}?action=payslips&empId=${encodeURIComponent(empId)};
+        const res = await fetch(url);
+        const data = await res.json();
+        const list = data.payslips || data.data || [];
+        if (!Array.isArray(list) || list.length === 0) {
+          document.getElementById("payslipList").innerHTML = "";
+          return setStatus("payslipStatus", "No payslips found.");
+        }
+        let html = "<table><thead><tr><th>Month</th><th>File</th><th>Link</th></tr></thead><tbody>";
+        list.forEach(item => {
+          const link = item.url || item.fileUrl || "#";
+          html += <tr><td>${escapeHtml(item.month || "")}</td><td>${escapeHtml(item.fileName || "Payslip")}</td><td><a href="${escapeHtml(link)}" target="_blank" rel="noopener">Open</a></td></tr>;
+        });
+        html += "</tbody></table>";
+        document.getElementById("payslipList").innerHTML = html;
+        setStatus("payslipStatus", Found ${list.length} payslip(s).);
+      } catch (err) {
+        setStatus("payslipStatus", "Error: " + err.message);
+      }
+    }
+
+    async function loadAdminAttendance() {
+      const pin = document.getElementById("adminPin").value.trim();
+      if (!pin) return setStatus("adminStatus", "Please enter Admin PIN.");
+      setStatus("adminStatus", "Loading attendance logs...");
+      try {
+        const url = ${API_URL}?action=attendance&pin=${encodeURIComponent(pin)};
+        const res = await fetch(url);
+        const data = await res.json();
+        const logs = data.logs || data.records || data.data || [];
+        if (!Array.isArray(logs) || logs.length === 0) {
+          document.getElementById("adminLogs").innerHTML = "";
+          return setStatus("adminStatus", data.message || "No logs found.");
+        }
+        let html = "<table><thead><tr><th>Time</th><th>Emp ID</th><th>Name</th><th>Type</th></tr></thead><tbody>";
+        logs.slice(0, 50).forEach(row => {
+          html += <tr><td>${escapeHtml(row.timestamp || row.date || "")}</td><td>${escapeHtml(row.empId || "")}</td><td>${escapeHtml(row.empName || "")}</td><td>${escapeHtml(row.punchType || "")}</td></tr>;
+        });
+        html += "</tbody></table>";
+        document.getElementById("adminLogs").innerHTML = html;
+        setStatus("adminStatus", Loaded ${logs.length} record(s).);
+      } catch (err) {
+        setStatus("adminStatus", "Error: " + err.message);
+      }
+    }
+
+    document.getElementById("payslipUploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pin = document.getElementById("adminPin").value.trim();
+      const fileInput = document.getElementById("psFile");
+      if (!pin) return setStatus("adminStatus", "Please enter Admin PIN first.");
+      if (!fileInput.files.length) return setStatus("adminStatus", "Please select a file.");
+
+      const file = fileInput.files[0];
+      const base64 = await fileToBase64(file);
+      setStatus("adminStatus", "Uploading payslip...");
+      try {
+        const data = await postApi({
+          action: "upload_payslip",
+          adminPin: pin,
+          empId: document.getElementById("psEmpId").value.trim(),
+          month: document.getElementById("psMonth").value.trim(),
+          fileName: file.name,
+          mimeType: file.type,
+          fileBase64: base64
+        });
+        setStatus("adminStatus", data.message || JSON.stringify(data));
+      } catch (err) {
+        setStatus("adminStatus", "Upload error: " + err.message);
+      }
+    });
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function setStatus(id, text) {
+      document.getElementById(id).textContent = text;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
+    }
+  </script>
+</body>
+</html>
