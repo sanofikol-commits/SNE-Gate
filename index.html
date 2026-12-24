@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.json" />
   <title>SNE Gate - Attendance & Payslips</title>
   <style>
     * { box-sizing: border-box; font-family: Arial, sans-serif; }
@@ -18,13 +20,15 @@
     input, select, button { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 14px; }
     button.primary { background: #2563eb; color: #fff; border: 0; font-weight: 600; cursor: pointer; margin-top: 12px; }
     button.secondary { background: #0f172a; color: #fff; border: 0; font-weight: 600; cursor: pointer; }
-    button.danger { background: #dc2626; color: #fff; border: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+    button.ghost { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; font-weight: 600; cursor: pointer; }
     video, canvas, img.preview { width: 100%; max-width: 340px; border-radius: 10px; border: 1px solid #cbd5e1; display: block; margin-top: 10px; }
     .status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #eff6ff; color: #1d4ed8; font-size: 14px; white-space: pre-wrap; }
     table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
     th, td { border: 1px solid #e2e8f0; padding: 8px; text-align: left; }
     th { background: #f8fafc; }
     .hidden { display: none; }
+    .row-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .row-actions button { width: auto; flex: 1 1 140px; }
   </style>
 </head>
 <body>
@@ -62,6 +66,11 @@
           </div>
         </div>
 
+        <div class="row-actions">
+          <button type="button" class="ghost" onclick="saveEmployeeFromForm()">Save Employee Details</button>
+          <button type="button" class="ghost" onclick="clearSavedEmployee()">Clear Saved Employee</button>
+        </div>
+
         <div style="margin-top: 14px;">
           <label>Selfie Capture</label>
           <div class="grid">
@@ -75,7 +84,7 @@
 
         <button type="submit" class="primary">Submit Attendance</button>
       </form>
-      <div id="attendanceStatus" class="status">Ready.</div>
+      <div id="attendanceStatus" class="status">Ready. Geofence: 100m around office.</div>
     </section>
 
     <!-- Employee Payslips Tab -->
@@ -136,6 +145,14 @@
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbxiwf0QSDzZ2TPU8G98VCEjsiy_Q4cLzLz-7u1Tyoyz96tEreuS_kjotFAVwE4Id_cosg/exec";
 
+    const OFFICE_CONFIG = {
+      lat: 22.693614,
+      lng: 88.489134,
+      maxRadiusMeters: 100
+    };
+
+    const EMP_STORAGE_KEY = "sne_gate_employee";
+
     let cameraStream = null;
     let selfieBase64 = "";
 
@@ -145,6 +162,56 @@
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
     }
+
+    function getDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function saveEmployeeLocally(empId, empName) {
+      localStorage.setItem(EMP_STORAGE_KEY, JSON.stringify({ empId, empName }));
+      const lookup = document.getElementById("lookupEmpId");
+      if (lookup && !lookup.value) lookup.value = empId;
+    }
+
+    function saveEmployeeFromForm() {
+      const empId = document.getElementById("empId").value.trim();
+      const empName = document.getElementById("empName").value.trim();
+      if (!empId || !empName) {
+        return setStatus("attendanceStatus", "Enter both Employee ID and Employee Name to save.");
+      }
+      saveEmployeeLocally(empId, empName);
+      setStatus("attendanceStatus", Saved locally: ${empId} - ${empName});
+    }
+
+    function clearSavedEmployee() {
+      localStorage.removeItem(EMP_STORAGE_KEY);
+      document.getElementById("empId").value = "";
+      document.getElementById("empName").value = "";
+      setStatus("attendanceStatus", "Cleared saved employee details.");
+    }
+
+    function loadEmployeeLocally() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(EMP_STORAGE_KEY) || "null");
+        if (!saved) return;
+        if (saved.empId) {
+          document.getElementById("empId").value = saved.empId;
+          document.getElementById("lookupEmpId").value = saved.empId;
+        }
+        if (saved.empName) {
+          document.getElementById("empName").value = saved.empName;
+        }
+      } catch (_) {}
+    }
+
+    window.addEventListener("DOMContentLoaded", loadEmployeeLocally);
 
     async function startCamera() {
       const video = document.getElementById("video");
@@ -177,11 +244,15 @@
 
     async function getLocation() {
       return new Promise((resolve) => {
-        if (!navigator.geolocation) return resolve({ lat: "", lng: "" });
+        if (!navigator.geolocation) return resolve({ lat: "", lng: "", accuracy: "" });
         navigator.geolocation.getCurrentPosition(
-          (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-          () => resolve({ lat: "", lng: "" }),
-          { timeout: 8000 }
+          (pos) => resolve({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: pos.coords.accuracy
+          }),
+          () => resolve({ lat: "", lng: "", accuracy: "" }),
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
         );
       });
     }
@@ -197,18 +268,45 @@
 
     document.getElementById("attendanceForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      setStatus("attendanceStatus", "Submitting attendance...");
+      const empId = document.getElementById("empId").value.trim();
+      const empName = document.getElementById("empName").value.trim();
+
+      setStatus("attendanceStatus", "Checking GPS location...");
       const loc = await getLocation();
+
+      if (loc.lat === "" || loc.lng === "") {
+        return setStatus("attendanceStatus", "Location permission is required for attendance.");
+      }
+
+      const distance = getDistanceMeters(
+        Number(loc.lat),
+        Number(loc.lng),
+        OFFICE_CONFIG.lat,
+        OFFICE_CONFIG.lng
+      );
+
+      if (distance > OFFICE_CONFIG.maxRadiusMeters) {
+        return setStatus(
+          "attendanceStatus",
+          Outside office zone (${Math.round(distance)}m). Must be within ${OFFICE_CONFIG.maxRadiusMeters}m.
+        );
+      }
+
+      saveEmployeeLocally(empId, empName);
+
+      setStatus("attendanceStatus", Within office zone (${Math.round(distance)}m). Submitting...);
       const payload = {
         action: "attendance",
-        empId: document.getElementById("empId").value.trim(),
-        empName: document.getElementById("empName").value.trim(),
+        empId,
+        empName,
         punchType: document.getElementById("punchType").value,
         latitude: loc.lat,
         longitude: loc.lng,
-        selfieBase64: selfieBase64,
+        distanceMeters: Math.round(distance),
+        selfieBase64,
         timestamp: new Date().toISOString()
       };
+
       try {
         const data = await postApi(payload);
         setStatus("attendanceStatus", data.message || JSON.stringify(data));
