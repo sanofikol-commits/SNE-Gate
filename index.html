@@ -94,7 +94,7 @@
       <div class="row">
         <div>
           <label for="empId">Employee ID</label>
-          <input id="empId" type="text" placeholder="e.g. SNE001" />
+          <input id="empId" type="text" placeholder="e.g. U1109378" />
         </div>
         <div>
           <label for="empName">Verified Employee Name</label>
@@ -130,7 +130,7 @@
       <div class="row">
         <div>
           <label for="psEmpId">Employee ID</label>
-          <input id="psEmpId" type="text" placeholder="e.g. SNE001 or ALL" />
+          <input id="psEmpId" type="text" placeholder="e.g. U1109378 or ALL" />
         </div>
         <div>
           <label for="psPin">Admin PIN (optional)</label>
@@ -158,11 +158,11 @@
       <hr />
       <h4>1. Authorized Staff (Add / Update / Revoke)</h4>
       <div class="row">
-        <div><label for="stEmpId">Emp_ID</label><input id="stEmpId" type="text" placeholder="SNE001" /></div>
+        <div><label for="stEmpId">Emp_ID</label><input id="stEmpId" type="text" placeholder="U1109378" /></div>
         <div><label for="stEmpName">Emp_Name</label><input id="stEmpName" type="text" placeholder="Full Name" /></div>
       </div>
       <div class="row">
-        <div><label for="stDept">Department</label><input id="stDept" type="text" placeholder="Logistics" /></div>
+        <div><label for="stDept">Department</label><input id="stDept" type="text" placeholder="Computer Operator" /></div>
         <div><label for="stMobile">Mobile_Number</label><input id="stMobile" type="text" placeholder="10-digit mobile" /></div>
       </div>
       <div class="row">
@@ -174,7 +174,7 @@
       <h4>2. Manual Attendance Update / Correction</h4>
       <div class="row">
         <div><label for="manRowIndex">Row # (optional)</label><input id="manRowIndex" type="number" placeholder="e.g. 2" /></div>
-        <div><label for="manEmpId">Employee ID</label><input id="manEmpId" type="text" placeholder="SNE001" /></div>
+        <div><label for="manEmpId">Employee ID</label><input id="manEmpId" type="text" placeholder="U1109378" /></div>
         <div><label for="manEmpName">Employee Name (optional)</label><input id="manEmpName" type="text" placeholder="Auto if in sheet" /></div>
       </div>
       <div class="row">
@@ -193,7 +193,7 @@
       <hr />
       <h4>3. Leave Entry</h4>
       <div class="row">
-        <div><label for="lvEmpId">Employee ID</label><input id="lvEmpId" type="text" placeholder="SNE001" /></div>
+        <div><label for="lvEmpId">Employee ID</label><input id="lvEmpId" type="text" placeholder="U1109378" /></div>
         <div><label for="lvEmpName">Employee Name (optional)</label><input id="lvEmpName" type="text" placeholder="Auto if in sheet" /></div>
         <div>
           <label for="lvType">Leave Type</label>
@@ -215,7 +215,7 @@
       <hr />
       <h4>4. Upload / Replace Payslip</h4>
       <div class="row">
-        <div><label for="upEmpId">Employee ID</label><input id="upEmpId" type="text" placeholder="SNE001 or ALL" /></div>
+        <div><label for="upEmpId">Employee ID</label><input id="upEmpId" type="text" placeholder="U1109378 or ALL" /></div>
         <div><label for="upEmpName">Employee Name (optional)</label><input id="upEmpName" type="text" placeholder="Auto if in sheet" /></div>
       </div>
       <label for="upPeriod">Pay Period</label>
@@ -258,6 +258,15 @@
     let verifiedStaff = null;
     const el = (id) => document.getElementById(id);
 
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     function setStatus(id, msg, type = '') {
       const box = el(id);
       box.textContent = msg;
@@ -297,29 +306,38 @@
       const toRad = (d) => (d * Math.PI) / 180;
       const dLat = toRad(lat2 - lat1);
       const dLon = toRad(lon2 - lon1);
-      const a = Math.sin(dLat / 2) * 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * 2;
+      const sinLat = Math.sin(dLat / 2);
+      const sinLon = Math.sin(dLon / 2);
+      const a = sinLat * sinLat + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * sinLon * sinLon;
       return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
     }
 
     function stopCamera() {
-      if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
     }
 
     async function verifyEmployeeId() {
-      const empId = el('empId').value.trim();
-      verifiedStaff = null;
-      el('empName').value = '';
-      if (!empId) return setStatus('attStatus', 'Enter Employee ID first.', 'err');
+      try {
+        const empId = el('empId').value.trim();
+        verifiedStaff = null;
+        el('empName').value = '';
+        if (!empId) return setStatus('attStatus', 'Enter Employee ID first.', 'err');
 
-      setStatus('attStatus', 'Verifying Employee ID...');
-      const res = await fetch(${API_URL}?action=verify_staff&empId=${encodeURIComponent(empId)});
-      const data = await res.json();
-      if (!data.ok || !data.staff) {
-        return setStatus('attStatus', data.error || 'Employee ID not authorized.', 'err');
+        setStatus('attStatus', 'Verifying Employee ID...');
+        const res = await fetch(${API_URL}?action=verify_staff&empId=${encodeURIComponent(empId)});
+        const data = await res.json();
+        if (!data.ok || !data.staff) {
+          return setStatus('attStatus', data.error || 'Employee ID not authorized.', 'err');
+        }
+        verifiedStaff = data.staff;
+        el('empName').value = ${data.staff.empName} (${data.staff.department || 'Staff'});
+        setStatus('attStatus', Verified: ${data.staff.empName}, 'ok');
+      } catch (err) {
+        setStatus('attStatus', Network error: ${err.message}, 'err');
       }
-      verifiedStaff = data.staff;
-      el('empName').value = ${data.staff.empName} (${data.staff.department || 'Staff'});
-      setStatus('attStatus', Verified: ${data.staff.empName}, 'ok');
     }
 
     async function startCamera() {
@@ -362,7 +380,12 @@
     }
 
     function checkLocation() {
-      if (!navigator.geolocation) return;
+      if (!navigator.geolocation) {
+        el('locInfo').className = 'status err';
+        el('locInfo').textContent = 'Location error: Geolocation not supported.';
+        return;
+      }
+      el('locInfo').className = 'status';
       el('locInfo').textContent = 'Location: Fetching GPS...';
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -391,65 +414,54 @@
     }
 
     async function submitAttendance() {
-      const empId = el('empId').value.trim();
-      const punchType = el('punchType').value;
-      if (!empId) return setStatus('attStatus', 'Enter Employee ID.', 'err');
-      if (!verifiedStaff || verifiedStaff.empId.toLowerCase() !== empId.toLowerCase()) {
-        await verifyEmployeeId();
-        if (!verifiedStaff) return;
-      }
-      if (!selfieDataUrl || !currentCoords) {
-        return setStatus('attStatus', 'Capture selfie and check location first.', 'err');
-      }
-      if (!currentCoords.inside) {
-        return setStatus('attStatus', Outside 100m zone (${currentCoords.distanceMeters}m)., 'err');
-      }
+      try {
+        const empId = el('empId').value.trim();
+        const punchType = el('punchType').value;
+        if (!empId) return setStatus('attStatus', 'Enter Employee ID.', 'err');
+        if (!verifiedStaff || verifiedStaff.empId.toLowerCase() !== empId.toLowerCase()) {
+          await verifyEmployeeId();
+          if (!verifiedStaff) return;
+        }
+        if (!selfieDataUrl || !currentCoords) {
+          return setStatus('attStatus', 'Capture selfie and check location first.', 'err');
+        }
+        if (!currentCoords.inside) {
+          return setStatus('attStatus', Outside 100m zone (${currentCoords.distanceMeters}m)., 'err');
+        }
 
-      setStatus('attStatus', 'Submitting...');
-      const data = await postApi({
-        action: 'attendance',
-        empId: verifiedStaff.empId,
-        empName: verifiedStaff.empName,
-        punchType,
-        latitude: currentCoords.latitude,
-        longitude: currentCoords.longitude,
-        distanceMeters: currentCoords.distanceMeters,
-        status: 'VERIFIED',
-        selfieBase64: selfieDataUrl,
-        selfieMime: 'image/jpeg',
-        deviceInfo: navigator.userAgent
-      });
-      if (!data.ok) return setStatus('attStatus', data.error || 'Failed', 'err');
+        setStatus('attStatus', 'Submitting...');
+        const data = await postApi({
+          action: 'attendance',
+          empId: verifiedStaff.empId,
+          empName: verifiedStaff.empName,
+          punchType,
+          latitude: currentCoords.latitude,
+          longitude: currentCoords.longitude,
+          distanceMeters: currentCoords.distanceMeters,
+          status: 'VERIFIED',
+          selfieBase64: selfieDataUrl,
+          selfieMime: 'image/jpeg',
+          deviceInfo: navigator.userAgent
+        });
+        if (!data.ok) return setStatus('attStatus', data.error || 'Failed to submit attendance.', 'err');
 
-      selfieDataUrl = '';
-      el('photoPreview').classList.add('hidden');
-      const statusTone = punchType === 'OUT' ? 'err' : 'ok';
-      setStatus('attStatus', data.message || 'Attendance saved.', statusTone);
+        selfieDataUrl = '';
+        el('photoPreview').classList.add('hidden');
+        const statusTone = punchType === 'OUT' ? 'err' : 'ok';
+        setStatus('attStatus', data.message || 'Attendance saved.', statusTone);
 
-      showAttendancePopup({
-        punchType: data.punchType || punchType,
-        empId: data.empId || verifiedStaff.empId,
-        empName: data.empName || verifiedStaff.empName,
-        timestamp: data.timestamp || new Date().toLocaleTimeString(),
-        distanceMeters: data.distanceMeters ?? currentCoords.distanceMeters
-      });
+        showAttendancePopup({
+          punchType: data.punchType || punchType,
+          empId: data.empId || verifiedStaff.empId,
+          empName: data.empName || verifiedStaff.empName,
+          timestamp: data.timestamp || new Date().toLocaleTimeString(),
+          distanceMeters: data.distanceMeters ?? currentCoords.distanceMeters
+        });
+      } catch (err) {
+        setStatus('attStatus', Submit error: ${err.message}, 'err');
+      }
     }
 
     async function loadPayslips() {
-      const empId = encodeURIComponent(el('psEmpId').value.trim());
-      const pin = encodeURIComponent(el('psPin').value.trim());
-      const res = await fetch(${API_URL}?action=payslips&empId=${empId}&pin=${pin});
-      const data = await res.json();
-      if (!data.ok) {
-        el('payslipList').innerHTML = <div class="status err">${data.error || 'Unauthorized'}</div>;
-        return;
-      }
-      const rows = data.payslips || [];
-      el('payslipList').innerHTML = rows.length
-        ? <table><thead><tr><th>Period</th><th>Emp</th><th>File</th><th>Link</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.payPeriod}</td><td>${r.empId}</td><td>${r.fileName}</td><td><a href="${r.downloadUrl || r.viewUrl}" target="_blank" rel="noopener">Download</a></td></tr>).join('')}</tbody></table>`
-        : '<div class="status">No payslips found.</div>';
-    }
-
-    function requirePin() {
-      const pin = el('adminPin').value.trim();
-      if (!pin) { s
+      try {
+        const empId = encodeURIComponent(el('psEmpId').value.trim());
