@@ -83,7 +83,7 @@
 <body>
   <header>
     <h2>SNE Gate</h2>
-    <div class="sub">Attendance & Payslip Portal</div>
+    <div class="sub">Attendance &amp; Payslip Portal</div>
   </header>
 
   <main>
@@ -216,7 +216,7 @@
       <input id="upNotes" type="text" placeholder="Optional notes" />
       <div class="check-row">
         <input id="upReplace" type="checkbox" />
-        <label for="upReplace" style="margin:0;font-weight:500;">Replace existing payslip for same Employee ID & Pay Period</label>
+        <label for="upReplace" style="margin:0;font-weight:500;">Replace existing payslip for same Employee ID &amp; Pay Period</label>
       </div>
       <button type="button" id="btnUploadPayslip">Upload Payslip</button>
 
@@ -276,7 +276,7 @@
         box.innerHTML = '<div class="status">No records found.</div>';
         return;
       }
-      const headers = Object.keys(rows[0]);
+      const headers = Object.keys(rows[0]).filter((h) => h !== '_row');
       const thead = '<tr>' + headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('') + '</tr>';
       const tbody = rows.map((r) =>
         '<tr>' + headers.map((h) => `<td>${escapeHtml(r[h])}</td>`).join('') + '</tr>'
@@ -443,7 +443,7 @@
         }
         el('payslipList').innerHTML = '<div class="table-wrap"><table><thead><tr><th>Emp ID</th><th>Period</th><th>File</th><th>Link</th></tr></thead><tbody>' +
           items.map((p) => {
-            const url = p.url || p.fileUrl || p.downloadUrl || '';
+            const url = p.url || p.downloadUrl || p.fileUrl || '';
             const linkHtml = url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">Open</a>` : '-';
             return `<tr><td>${escapeHtml(p.empId || p.Emp_ID || '')}</td><td>${escapeHtml(p.period || p.Pay_Period || '')}</td><td>${escapeHtml(p.fileName || p.name || '')}</td><td>${linkHtml}</td></tr>`;
           }).join('') +
