@@ -40,7 +40,6 @@
     .check-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
     .check-row input { width: auto; }
 
-    /* Mobile Submission Pop-Up Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -234,7 +233,6 @@
     </section>
   </main>
 
-  <!-- Attendance Submitted Pop-Up -->
   <div id="submitModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-card">
       <div id="modalBadge" class="modal-badge in">TIME IN</div>
@@ -267,11 +265,34 @@
         .replace(/'/g, '&#39;');
     }
 
+    async function parseJsonSafe(res) {
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        throw new Error(Invalid JSON response (HTTP ${res.status}));
+      }
+    }
+
     function setStatus(id, msg, type = '') {
       const box = el(id);
       box.textContent = msg;
       box.className = 'status' + (type ? ' ' + type : '');
       box.classList.remove('hidden');
+    }
+
+    function renderTable(containerId, rows) {
+      const box = el(containerId);
+      if (!Array.isArray(rows) || rows.length === 0) {
+        box.innerHTML = '<div class="status">No records found.</div>';
+        return;
+      }
+      const headers = Object.keys(rows[0]);
+      const thead = '<tr>' + headers.map((h) => <th>${escapeHtml(h)}</th>).join('') + '</tr>';
+      const tbody = rows.map((r) =>
+        '<tr>' + headers.map((h) => <td>${escapeHtml(r[h])}</td>).join('') + '</tr>'
+      ).join('');
+      box.innerHTML = <div class="table-wrap"><table><thead>${thead}</thead><tbody>${tbody}</tbody></table></div>;
     }
 
     function showAttendancePopup({ punchType, empId, empName, timestamp, distanceMeters }) {
@@ -327,8 +348,8 @@
         if (!empId) return setStatus('attStatus', 'Enter Employee ID first.', 'err');
 
         setStatus('attStatus', 'Verifying Employee ID...');
-        const res = await fetch(${API_URL}?action=verify_staff&empId=${encodeURIComponent(empId)});
-        const data = await res.json();
+        const res = await fetch(${API_URL}?action=verify_staff&empId=${encodeURIComponent(empId)}&_=${Date.now()});
+        const data = await parseJsonSafe(res);
         if (!data.ok || !data.staff) {
           return setStatus('attStatus', data.error || 'Employee ID not authorized.', 'err');
         }
@@ -410,7 +431,7 @@
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
-      return res.json();
+      return parseJsonSafe(res);
     }
 
     async function submitAttendance() {
@@ -443,25 +464,4 @@
           selfieMime: 'image/jpeg',
           deviceInfo: navigator.userAgent
         });
-        if (!data.ok) return setStatus('attStatus', data.error || 'Failed to submit attendance.', 'err');
-
-        selfieDataUrl = '';
-        el('photoPreview').classList.add('hidden');
-        const statusTone = punchType === 'OUT' ? 'err' : 'ok';
-        setStatus('attStatus', data.message || 'Attendance saved.', statusTone);
-
-        showAttendancePopup({
-          punchType: data.punchType || punchType,
-          empId: data.empId || verifiedStaff.empId,
-          empName: data.empName || verifiedStaff.empName,
-          timestamp: data.timestamp || new Date().toLocaleTimeString(),
-          distanceMeters: data.distanceMeters ?? currentCoords.distanceMeters
-        });
-      } catch (err) {
-        setStatus('attStatus', Submit error: ${err.message}, 'err');
-      }
-    }
-
-    async function loadPayslips() {
-      try {
-        const empId =
+        if (!data.ok) return setStatus('attS
