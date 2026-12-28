@@ -270,7 +270,7 @@
       try {
         return JSON.parse(text);
       } catch (_) {
-        throw new Error(Invalid JSON response (HTTP ${res.status}));
+        throw new Error(`Invalid JSON response (HTTP ${res.status})`);
       }
     }
 
@@ -288,11 +288,11 @@
         return;
       }
       const headers = Object.keys(rows[0]);
-      const thead = '<tr>' + headers.map((h) => <th>${escapeHtml(h)}</th>).join('') + '</tr>';
+      const thead = '<tr>' + headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('') + '</tr>';
       const tbody = rows.map((r) =>
-        '<tr>' + headers.map((h) => <td>${escapeHtml(r[h])}</td>).join('') + '</tr>'
+        '<tr>' + headers.map((h) => `<td>${escapeHtml(r[h])}</td>`).join('') + '</tr>'
       ).join('');
-      box.innerHTML = <div class="table-wrap"><table><thead>${thead}</thead><tbody>${tbody}</tbody></table></div>;
+      box.innerHTML = `<div class="table-wrap"><table><thead>${thead}</thead><tbody>${tbody}</tbody></table></div>`;
     }
 
     function showAttendancePopup({ punchType, empId, empName, timestamp, distanceMeters }) {
@@ -311,8 +311,8 @@
       timeEl.textContent = (isOut ? 'Time Out: ' : 'Time In: ') + displayTime;
       timeEl.className = 'modal-time ' + tone;
 
-      el('modalStaff').textContent = ${empName} (${empId});
-      el('modalDist').textContent = Distance from SNE Gate: ${distanceMeters}m;
+      el('modalStaff').textContent = `${empName} (${empId})`;
+      el('modalDist').textContent = `Distance from SNE Gate: ${distanceMeters}m`;
 
       btn.className = 'modal-btn ' + tone;
       el('submitModal').classList.remove('hidden');
@@ -348,16 +348,16 @@
         if (!empId) return setStatus('attStatus', 'Enter Employee ID first.', 'err');
 
         setStatus('attStatus', 'Verifying Employee ID...');
-        const res = await fetch(${API_URL}?action=verify_staff&empId=${encodeURIComponent(empId)}&_=${Date.now()});
+        const res = await fetch(`${API_URL}?action=verify_staff&empId=${encodeURIComponent(empId)}&_=${Date.now()}`);
         const data = await parseJsonSafe(res);
         if (!data.ok || !data.staff) {
           return setStatus('attStatus', data.error || 'Employee ID not authorized.', 'err');
         }
         verifiedStaff = data.staff;
-        el('empName').value = ${data.staff.empName} (${data.staff.department || 'Staff'});
-        setStatus('attStatus', Verified: ${data.staff.empName}, 'ok');
+        el('empName').value = `${data.staff.empName} (${data.staff.department || 'Staff'})`;
+        setStatus('attStatus', `Verified: ${data.staff.empName}`, 'ok');
       } catch (err) {
-        setStatus('attStatus', Verify error: ${err.message}, 'err');
+        setStatus('attStatus', `Verify error: ${err.message}`, 'err');
       }
     }
 
@@ -380,7 +380,7 @@
         el('btnCapture').disabled = false;
         setStatus('attStatus', 'Camera active.', 'ok');
       } catch (err) {
-        setStatus('attStatus', Camera error: ${err.message}, 'err');
+        setStatus('attStatus', `Camera error: ${err.message}`, 'err');
       }
     }
 
@@ -415,11 +415,11 @@
           const inside = dist <= MAX_DISTANCE_METERS;
           currentCoords = { latitude, longitude, distanceMeters: dist, inside };
           el('locInfo').className = 'status ' + (inside ? 'ok' : 'err');
-          el('locInfo').textContent = GPS: ${latitude.toFixed(6)}, ${longitude.toFixed(6)} (±${Math.round(accuracy)}m) | ${dist}m | ${inside ? 'INSIDE' : 'OUTSIDE'};
+          el('locInfo').textContent = `GPS: ${latitude.toFixed(6)}, ${longitude.toFixed(6)} (±${Math.round(accuracy)}m) | ${dist}m | ${inside ? 'INSIDE' : 'OUTSIDE'}`;
         },
         (err) => {
           el('locInfo').className = 'status err';
-          el('locInfo').textContent = Location error: ${err.message};
+          el('locInfo').textContent = `Location error: ${err.message}`;
         },
         { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
       );
@@ -447,7 +447,7 @@
           return setStatus('attStatus', 'Capture selfie and check location first.', 'err');
         }
         if (!currentCoords.inside) {
-          return setStatus('attStatus', Outside 100m zone (${currentCoords.distanceMeters}m)., 'err');
+          return setStatus('attStatus', `Outside 100m zone (${currentCoords.distanceMeters}m).`, 'err');
         }
 
         setStatus('attStatus', 'Submitting...');
@@ -464,4 +464,191 @@
           selfieMime: 'image/jpeg',
           deviceInfo: navigator.userAgent
         });
-        if (!data.ok) return setStatus('attS
+        if (!data.ok) return setStatus('attStatus', data.error || 'Failed to submit attendance.', 'err');
+
+        selfieDataUrl = '';
+        el('photoPreview').classList.add('hidden');
+        const statusTone = punchType === 'OUT' ? 'err' : 'ok';
+        setStatus('attStatus', data.message || 'Attendance saved.', statusTone);
+
+        showAttendancePopup({
+          punchType: data.punchType || punchType,
+          empId: data.empId || verifiedStaff.empId,
+          empName: data.empName || verifiedStaff.empName,
+          timestamp: data.timestamp || new Date().toLocaleTimeString(),
+          distanceMeters: data.distanceMeters ?? currentCoords.distanceMeters
+        });
+      } catch (err) {
+        setStatus('attStatus', `Submit error: ${err.message}`, 'err');
+      }
+    }
+
+    async function loadPayslips() {
+      try {
+        const empId = el('psEmpId').value.trim();
+        const pin = el('psPin').value.trim();
+        const params = new URLSearchParams({ action: 'list_payslips', _: String(Date.now()) });
+        if (empId) params.set('empId', empId);
+        if (pin) params.set('pin', pin);
+
+        const res = await fetch(`${API_URL}?${params.toString()}`);
+        const data = await parseJsonSafe(res);
+        if (!data.ok) {
+          el('payslipList').innerHTML = `<div class="status err">${escapeHtml(data.error || 'Failed to load payslips.')}</div>`;
+          return;
+        }
+        const items = data.payslips || data.records || [];
+        if (!items.length) {
+          el('payslipList').innerHTML = '<div class="status">No payslips found.</div>';
+          return;
+        }
+        el('payslipList').innerHTML = '<div class="table-wrap"><table><thead><tr><th>Emp ID</th><th>Period</th><th>File</th><th>Link</th></tr></thead><tbody>' +
+          items.map((p) => {
+            const url = p.url || p.fileUrl || p.downloadUrl || '';
+            const linkHtml = url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">Open</a>` : '-';
+            return `<tr><td>${escapeHtml(p.empId || p.Emp_ID || '')}</td><td>${escapeHtml(p.period || p.Pay_Period || '')}</td><td>${escapeHtml(p.fileName || p.name || '')}</td><td>${linkHtml}</td></tr>`;
+          }).join('') +
+          '</tbody></table></div>';
+      } catch (err) {
+        el('payslipList').innerHTML = `<div class="status err">Payslip error: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function adminGet(action, targetBoxId) {
+      try {
+        const pin = el('adminPin').value.trim();
+        if (!pin) return setStatus('adminStatus', 'Enter Admin PIN first.', 'err');
+        const res = await fetch(`${API_URL}?action=${encodeURIComponent(action)}&pin=${encodeURIComponent(pin)}&_=${Date.now()}`);
+        const data = await parseJsonSafe(res);
+        if (!data.ok) return setStatus('adminStatus', data.error || 'Failed to load data.', 'err');
+        renderTable(targetBoxId, data.rows || data.records || data.staff || []);
+        setStatus('adminStatus', `Loaded ${action}.`, 'ok');
+      } catch (err) {
+        setStatus('adminStatus', `Admin error: ${err.message}`, 'err');
+      }
+    }
+
+    async function saveStaff(isDelete = false) {
+      try {
+        const pin = el('adminPin').value.trim();
+        const empId = el('stEmpId').value.trim();
+        if (!pin) return setStatus('adminStatus', 'Enter Admin PIN.', 'err');
+        if (!empId) return setStatus('adminStatus', 'Enter Emp_ID.', 'err');
+        const data = await postApi({
+          action: isDelete ? 'delete_staff' : 'save_staff',
+          pin,
+          empId,
+          empName: el('stEmpName').value.trim(),
+          department: el('stDept').value.trim(),
+          mobileNumber: el('stMobile').value.trim()
+        });
+        if (!data.ok) return setStatus('adminStatus', data.error || 'Staff action failed.', 'err');
+        setStatus('adminStatus', data.message || (isDelete ? 'Staff access deleted.' : 'Staff saved.'), 'ok');
+      } catch (err) {
+        setStatus('adminStatus', `Staff error: ${err.message}`, 'err');
+      }
+    }
+
+    async function updateAttendance() {
+      try {
+        const pin = el('adminPin').value.trim();
+        if (!pin) return setStatus('adminStatus', 'Enter Admin PIN.', 'err');
+        const data = await postApi({
+          action: 'update_attendance',
+          pin,
+          rowIndex: el('manRowIndex').value.trim(),
+          empId: el('manEmpId').value.trim(),
+          empName: el('manEmpName').value.trim(),
+          punchType: el('manPunch').value,
+          status: el('manStatus').value,
+          timestamp: el('manTime').value.trim()
+        });
+        if (!data.ok) return setStatus('adminStatus', data.error || 'Update failed.', 'err');
+        setStatus('adminStatus', data.message || 'Attendance updated.', 'ok');
+      } catch (err) {
+        setStatus('adminStatus', `Update error: ${err.message}`, 'err');
+      }
+    }
+
+    async function addLeave() {
+      try {
+        const pin = el('adminPin').value.trim();
+        if (!pin) return setStatus('adminStatus', 'Enter Admin PIN.', 'err');
+        const data = await postApi({
+          action: 'add_leave',
+          pin,
+          empId: el('lvEmpId').value.trim(),
+          empName: el('lvEmpName').value.trim(),
+          leaveType: el('lvType').value,
+          fromDate: el('lvFrom').value,
+          toDate: el('lvTo').value,
+          status: el('lvStatus').value,
+          reason: el('lvReason').value.trim()
+        });
+        if (!data.ok) return setStatus('adminStatus', data.error || 'Leave save failed.', 'err');
+        setStatus('adminStatus', data.message || 'Leave record added.', 'ok');
+      } catch (err) {
+        setStatus('adminStatus', `Leave error: ${err.message}`, 'err');
+      }
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadPayslip() {
+      try {
+        const pin = el('adminPin').value.trim();
+        const empId = el('upEmpId').value.trim();
+        const period = el('upPeriod').value.trim();
+        const file = el('upFile').files[0];
+        if (!pin) return setStatus('adminStatus', 'Enter Admin PIN.', 'err');
+        if (!empId || !period || !file) return setStatus('adminStatus', 'Fill Employee ID, Pay Period, and File.', 'err');
+
+        setStatus('adminStatus', 'Uploading payslip...');
+        const base64Data = await fileToBase64(file);
+        const data = await postApi({
+          action: 'upload_payslip',
+          pin,
+          empId,
+          empName: el('upEmpName').value.trim(),
+          period,
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          base64Data,
+          notes: el('upNotes').value.trim(),
+          replaceExisting: el('upReplace').checked
+        });
+        if (!data.ok) return setStatus('adminStatus', data.error || 'Upload failed.', 'err');
+        setStatus('adminStatus', data.message || 'Payslip uploaded.', 'ok');
+      } catch (err) {
+        setStatus('adminStatus', `Upload error: ${err.message}`, 'err');
+      }
+    }
+
+    el('btnVerifyId').addEventListener('click', verifyEmployeeId);
+    el('empId').addEventListener('keydown', (e) => { if (e.key === 'Enter') verifyEmployeeId(); });
+    el('btnStartCam').addEventListener('click', startCamera);
+    el('btnCapture').addEventListener('click', captureSelfie);
+    el('btnLocation').addEventListener('click', checkLocation);
+    el('btnSubmitAttendance').addEventListener('click', submitAttendance);
+    el('btnCloseModal').addEventListener('click', hideAttendancePopup);
+
+    el('btnLoadPayslips').addEventListener('click', loadPayslips);
+    el('btnLoadLogs').addEventListener('click', () => adminGet('get_attendance_logs', 'logsBox'));
+    el('btnLoadLeaves').addEventListener('click', () => adminGet('get_leave_logs', 'leavesBox'));
+    el('btnLoadStaff').addEventListener('click', () => adminGet('get_authorized_staff', 'staffBox'));
+
+    el('btnSaveStaff').addEventListener('click', () => saveStaff(false));
+    el('btnDeleteStaff').addEventListener('click', () => saveStaff(true));
+    el('btnUpdateAttendance').addEventListener('click', updateAttendance);
+    el('btnAddLeave').addEventListener('click', addLeave);
+    el('btnUploadPayslip').addEventListener('click', uploadPayslip);
+  </script>
+</body>
+</html>
