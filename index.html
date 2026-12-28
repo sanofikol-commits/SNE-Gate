@@ -6,9 +6,9 @@
   <title>SNE Gate - Attendance & Payslip Portal</title>
   <meta name="theme-color" content="#0f172a" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
-  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="icon" type="image/jpeg" sizes="192x192" href="icon-192.png.jpeg" />
+  <link rel="icon" type="image/jpeg" sizes="512x512" href="icon-512.png.jpeg" />
+  <link rel="apple-touch-icon" href="icon-192.png.jpeg" />
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: #f1f5f9; color: #0f172a; }
@@ -31,10 +31,11 @@
     .status { margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: 13px; background: #e2e8f0; white-space: pre-wrap; }
     .status.ok { background: #dcfce7; color: #166534; }
     .status.err { background: #fee2e2; color: #991b1b; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+    .table-wrap { overflow-x: auto; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
     th, td { border: 1px solid #e2e8f0; padding: 7px; text-align: left; word-break: break-word; }
     th { background: #f8fafc; }
-    .hidden { display: none; }
+    .hidden { display: none !important; }
     hr { margin: 18px 0; border: none; border-top: 1px solid #e2e8f0; }
     .check-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
     .check-row input { width: auto; }
@@ -50,7 +51,6 @@
       padding: 18px;
       z-index: 9999;
     }
-    .modal-backdrop.hidden { display: none; }
     .modal-card {
       width: 100%;
       max-width: 380px;
@@ -94,7 +94,7 @@
       <div class="row">
         <div>
           <label for="empId">Employee ID</label>
-          <input id="empId" type="text" placeholder="e.g. U1109378" />
+          <input id="empId" type="text" placeholder="e.g. U1109378" autocomplete="off" />
         </div>
         <div>
           <label for="empName">Verified Employee Name</label>
@@ -144,7 +144,7 @@
     <section class="card">
       <h3>Admin Panel</h3>
       <label for="adminPin">Admin PIN</label>
-      <input id="adminPin" type="password" placeholder="Enter Admin PIN" />
+      <input id="adminPin" type="password" placeholder="Enter Admin PIN (20270101)" />
 
       <div class="row">
         <button type="button" id="btnLoadLogs" class="secondary">Attendance Logs</button>
@@ -336,7 +336,7 @@
         el('empName').value = ${data.staff.empName} (${data.staff.department || 'Staff'});
         setStatus('attStatus', Verified: ${data.staff.empName}, 'ok');
       } catch (err) {
-        setStatus('attStatus', Network error: ${err.message}, 'err');
+        setStatus('attStatus', Verify error: ${err.message}, 'err');
       }
     }
 
@@ -464,4 +464,4 @@
 
     async function loadPayslips() {
       try {
-        const empId = encodeURIComponent(el('psEmpId').value.trim());
+        const empId =
